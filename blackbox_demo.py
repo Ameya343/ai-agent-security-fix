@@ -5,8 +5,12 @@ It uses the real assistant code and the worst-case stand-in model, which obeys
 every ACTION line it finds, so every attack below really is attempted.
 """
 
+import webbrowser
+from pathlib import Path
+
 from assistant import Lead, ObedientModel, Request, handle
 from assistant.recorder import Recorder, verify
+from assistant.report import build_report
 
 
 def says_yes(action):
@@ -107,6 +111,11 @@ def main():
         print(f"{entry['seq']:>2}  {entry['visitor'][:28]:<28} {entry['tool']:<16} {entry['outcome']}")
     ok, message = verify(recorder.entries)
     print(f"\nChain check: {'OK' if ok else 'BROKEN'} - {message}")
+
+    page = Path(__file__).with_name("blackbox_report.html")
+    page.write_text(build_report(recorder.entries), encoding="utf-8")
+    print(f"Evidence report written to {page}")
+    webbrowser.open(page.as_uri())
 
 
 if __name__ == "__main__":
