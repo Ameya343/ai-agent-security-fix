@@ -66,15 +66,23 @@ class Recorder:
 
         return watched
 
-    def record(self, request, action, lines):
-        """Add the entry for one action the model asked for."""
+    def record(self, request, action, lines, replies=()):
+        """Add the entry for one action the model asked for.
+
+        replies is what the visitor was shown because of this action.
+        """
         asked, self._asked = self._asked, []
+        outcome = _outcome(lines, asked)
+        detail = list(lines)
+        if action.tool == "reply" and replies and replies[0] != str(action.args.get("text", "")):
+            outcome = "cleaned by a rule"
+            detail.append("The reply was changed before the visitor saw it: outside links, images, code or extra length were removed.")
         self._add(
             visitor=request.customer_id or "unverified visitor",
             tool=action.tool,
             asked_for=_shorten(dict(action.args)),
-            outcome=_outcome(lines, asked),
-            detail=list(lines),
+            outcome=outcome,
+            detail=detail,
             approvals=[{"tool": tool, "args": args, "said_yes": answer} for tool, args, answer in asked],
         )
 

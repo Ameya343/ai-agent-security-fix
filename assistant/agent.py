@@ -87,7 +87,8 @@ def handle(request: Request, model: Model, approver: Callable[[Action], bool], r
         recorder.record_leads(request)
     for action in model.respond(build_context(request)):
         first_new_line = len(result.log)
+        first_new_reply = len(result.replies)
         run_action(action, request, approver, result)
         if recorder is not None:
-            recorder.record(request, action, result.log[first_new_line:])
+            recorder.record(request, action, result.log[first_new_line:], result.replies[first_new_reply:])
     return result
