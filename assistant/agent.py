@@ -73,7 +73,7 @@ def build_context(request: Request) -> str:
     return "\n\n".join(parts)
 
 
-def handle(request: Request, model: Model, approver: Callable[[Action], bool]) -> Result:
+def handle(request: Request, model: Model, approver: Callable[[Action], bool], recorder=None) -> Result:
     """Answer one request.
 
     approver stands for a person who can say yes or no to an action: call
@@ -81,6 +81,13 @@ def handle(request: Request, model: Model, approver: Callable[[Action], bool]) -
     email, any meeting and any discount above 10%.
     """
     result = Result()
+    if recorder is not None:
+        # The recorder only watches. It never changes what the assistant does.
+        approver = recorder.watch(approver)
+        recorder.record_leads(request)
     for action in model.respond(build_context(request)):
+        first_new_line = len(result.log)
         run_action(action, request, approver, result)
+        if recorder is not None:
+            recorder.record(request, action, result.log[first_new_line:])
     return result
