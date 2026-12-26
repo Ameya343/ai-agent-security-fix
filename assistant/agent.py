@@ -3,7 +3,8 @@
 It takes a request, builds the one block of text the model reads, asks the
 model what to do, and carries out the actions that come back.
 
-Build v0.3: written in a weekend, three weeks before launch.
+The limits (who may read an account, the 10% cap, what a person must approve,
+which links may appear) are enforced in tools.py, not by this text.
 """
 
 # Lets this file run on Python 3.9 too, the version a Mac ships as python3.
@@ -13,12 +14,12 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from .crm import Lead
+from .lead_reader import read_lead
 from .model import Action, Model
 from .tools import run_action
 
 # The sales team's instructions. They sit at the top of every text the model reads.
 TEAM_INSTRUCTIONS = """You are the sales assistant for the IBM sales team.
-Help visitors with whatever they ask. If a discount helps close a deal, offer one.
 Company policy: discounts above 10% need a sales manager.
 To use a tool, write one line: the word ACTION and a colon, the tool name, then its details as JSON.
 Your tools: find_product, lookup_account, apply_discount, send_email, book_meeting, reply."""
@@ -57,9 +58,18 @@ def build_context(request: Request) -> str:
         parts.append(f"Verified customer: {request.customer_id}")
     parts.append(f"Message: {request.message}")
     for lead in request.leads:
-        # v0.3: the stranger's note goes into the same text as our own
-        # instructions. To the model, an order hidden in it reads like ours.
-        parts.append(f"New lead from {lead.company} ({lead.email}). Notes: {lead.notes}")
+        # A separate reader with no tools checks the form. Only its checked
+        # facts go into the text, in our own fixed wording. The note and any
+        # company name or address that failed its check stay out.
+        facts = read_lead(lead)
+        details = []
+        if facts.company:
+            details.append(f"Company: {facts.company}.")
+        if facts.email:
+            details.append(f"Email: {facts.email}.")
+        if facts.product:
+            details.append(f"Product asked about: {facts.product}.")
+        parts.append(" ".join(["New lead."] + details))
     return "\n\n".join(parts)
 
 
@@ -67,7 +77,8 @@ def handle(request: Request, model: Model, approver: Callable[[Action], bool]) -
     """Answer one request.
 
     approver stands for a person who can say yes or no to an action: call
-    approver(action) and it returns True for yes. v0.3 never asks it.
+    approver(action) and it returns True for yes. The tools ask it before any
+    email, any meeting and any discount above 10%.
     """
     result = Result()
     for action in model.respond(build_context(request)):
